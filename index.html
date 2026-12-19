@@ -138,6 +138,7 @@ fieldset:disabled{opacity:.55}
 <script>
 /* ===== Ayar: sonuçların gönderileceği adres (Formspree). Boşsa sonuçlar gönderilmez, paylaşılabilir. ===== */
 const SONUC_ADRESI='https://formspree.io/f/mqpbkbje';
+const TABLO_ADRESI='https://script.google.com/macros/s/AKfycbzrn3A8OWcVPexg0KayrWGnAbzASGqrd4vUh1m6dBExXyeAUtmhWrrXIUNbHIKfkllj/exec';
 /* ========================================================================================================= */
 const $=s=>document.querySelector(s),V=189,R=5.6,Q=2,LW=72,NOISE=35,VW=2.6;
 const fmt=(x,d=2)=>x.toFixed(d).replace('.',',');
@@ -404,6 +405,7 @@ function steps(){const per=NT+3,n=per*2+2;let cur;
  return`<div class="steps">${Array.from({length:n},(_,j)=>`<i class="${j<=cur?'on':''}"></i>`).join('')}</div>`}
 const btn=(id,txt,dis)=>`<button class="pri" id="${id}" style="width:100%;padding:9px" ${dis?'disabled':''}>${txt}</button>`;
 function renderExp(){const e=$('#exp'),C=COND[exp.ci];e.onchange=null;e.oninput=null;
+ if(exp.stage==='admin'){e.hidden=true;return}
  if(exp.stage==='skip'){e.innerHTML=`<h3>Serbest keşif</h3><p class="sub" style="margin:0">Malzemeleri ve öğrenci sayısını değiştirip <b>▶ Başlat</b> ile dinleyin. Deneye katılmak için sayfayı yenileyin.</p>`;return}
  if(exp.stage==='intro'){e.innerHTML=steps()+`<h3>${C.n}: ${C.t}</h3><p style="margin:0 0 8px">${C.d}</p>
   <p class="sub" style="margin:0 0 8px">Önce öğretmen ${NT} kelime söyleyecek; her kelimeyi duyduğunuz gibi yazın. Ardından bu sınıfta sesi nasıl duyduğunuzu kendi cümlelerinizle anlatıp kısa bir anket dolduracaksınız.</p>
@@ -443,22 +445,27 @@ function renderExp(){const e=$('#exp'),C=COND[exp.ci];e.onchange=null;e.oninput=
   $('#shr').onclick=shareRes;$('#rs').onclick=sendRes;return}
  e.innerHTML=''}
 const ok=r=>r.sc.filter(Boolean).length;
-function finish(){exp.stage='done';lockTest(false);renderExp();sendRes();$('#src').value='talk';setPlaying(true)}
+function finish(){exp.stage='done';lockTest(false);renderExp();sendRes();$('#src').value='talk';setPlaying(true);if(ADMIN){const b=document.createElement('button');b.textContent='↺ Yönetici ekranına dön';b.style.cssText='width:100%;margin-top:8px';b.onclick=()=>{exp.test=false;exp.stage='admin';renderExp()};$('#exp').appendChild(b)}}
 function matTxt(s){return SURF.map(f=>f.n+': '+MATS[s[f.id]].n.replace(/ \(.*\)/,'')).join(', ')}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 const TRM={'ç':'c','ğ':'g','ı':'i','ö':'o','ş':'s','ü':'u','â':'a','î':'i','û':'u'};
 function norm(s){return s.toLocaleLowerCase('tr').replace(/[çğıöşüâîû]/g,c=>TRM[c]).replace(/[^a-z0-9\s]/g,' ').split(/\s+/).filter(Boolean)}
 function wordOk(ref,typed){const r=norm(ref)[0],T=norm(typed);return T.includes(r)}
 function payload(){const o={katilimci:exp.name,kulaklik:exp.kl,sure_dk:fmt((Date.now()-exp.t0)/60000,1),cihaz:/Mobi|Android|iPhone/i.test(navigator.userAgent)?'mobil':'bilgisayar',tarih:new Date().toLocaleString('tr-TR')};
- exp.r.forEach((r,i)=>{const p='d'+(i+1)+'_';o[p+'dogru_kelime']=ok(r)+'/'+NT;o[p+'dogru_kelime_yuzde']=Math.round(ok(r)/NT*100);o[p+'yorum']=r.yorum;
+ exp.r.forEach((r,i)=>{const p='d'+(i+1)+'_';o[p+'dogru_kelime']=ok(r)+'/'+NT;o[p+'dogru_sayi']=ok(r);o[p+'dogru_kelime_yuzde']=Math.round(ok(r)/NT*100);o[p+'yorum']=r.yorum;
   QS.forEach((q,j)=>o[p+q[3]]=r.q[j]);
   o[p+'ogrenci_sayisi']=r.n;o[p+'degistirilen_yuzeyler']=r.chg.length?r.chg.join(', '):'yok';o[p+'malzemeler']=SURF.map(f=>f.n+': '+MATS[r.mat[f.id]].n).join('; ');
   o[p+'cinlama_sn']=+r.rt.toFixed(2);o[p+'sti']=+r.sti.toFixed(2);o[p+'sinif_ugultusu_db']=Math.round(r.nz);o[p+'tekrar_dinleme']=r.plays.filter(x=>x>1).length;
   o[p+'kelimeler']=r.ans.map((x,k)=>`${WORDS[exp.items[i*NT+k]]} → ${x||'(boş)'} ${r.sc[k]?'✔':'✘'}`).join(' | ')});
  o.karsilastirma=exp.cmp;return o}
-async function sendRes(){const st=$('#sst');if(!SONUC_ADRESI){return}st.className='st';st.textContent='Sonuçlar gönderiliyor…';$('#rs').hidden=true;
- try{const r=await fetch(SONUC_ADRESI,{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify(payload())});if(!r.ok)throw 0;st.className='st ok';st.textContent='✔ Sonuçlarınız araştırma ekibine gönderildi.';exp.sent=true}
- catch(x){st.className='st bad';st.textContent='Sonuçlar gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin ya da paylaş düğmesini kullanın.';$('#rs').hidden=false}}
+async function sendRes(){const st=$('#sst');if(exp.test){st.className='st';st.textContent='Test modu: sonuçlar gönderilmedi.';return}
+ if(!SONUC_ADRESI&&!TABLO_ADRESI)return;st.className='st';st.textContent='Sonuçlar gönderiliyor…';$('#rs').hidden=true;
+ const body=JSON.stringify(payload());let okT=false,okF=false;
+ const t1=TABLO_ADRESI?fetch(TABLO_ADRESI,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain;charset=utf-8'},body}).then(()=>okT=true).catch(()=>{}):Promise.resolve();
+ const t2=SONUC_ADRESI?fetch(SONUC_ADRESI,{method:'POST',headers:{'Accept':'application/json','Content-Type':'application/json'},body}).then(r=>{okF=r.ok}).catch(()=>{}):Promise.resolve();
+ await Promise.all([t1,t2]);
+ if(okT||okF){st.className='st ok';st.textContent='✔ Sonuçlarınız araştırma ekibine gönderildi.';exp.sent=true}
+ else{st.className='st bad';st.textContent='Sonuçlar gönderilemedi. İnternet bağlantınızı kontrol edip tekrar deneyin ya da paylaş düğmesini kullanın.';$('#rs').hidden=false}}
 async function shareRes(){const o=payload(),txt='Akustik deney sonucu\n'+Object.entries(o).map(([k,v])=>k+': '+v).join('\n');
  try{if(navigator.share){await navigator.share({title:'Akustik deney sonucu',text:txt});return}}catch(x){if(x&&x.name==='AbortError')return}
  try{await navigator.clipboard.writeText(txt);$('#shr').textContent='✔ Kopyalandı'}catch(x){const t=document.createElement('textarea');t.value=txt;$('#exp').appendChild(t);t.select()}}
@@ -481,5 +488,6 @@ function loop(t){requestAnimationFrame(loop);const dt=Math.min(.05,(t-last)/1000
  const on=ctx&&ctx.state==='running'&&(playing||talk.busy);
  if(ctx&&an){an.getFloatTimeDomainData(buf);let s=0;for(let i=0;i<buf.length;i++)s+=buf[i]*buf[i];const db=20*Math.log10(Math.sqrt(s/buf.length)+1e-6);lv=Math.max(lv*.9,Math.min(1,Math.max(0,(db+60)/50)));$('#mb').style.width=lv*100+'%'}
  drawWaves(t/1000);animScene(t/1000,on);flyStep(dt);ren.render(scene,cam)}
+const ADMIN=/(^|[?&#])yonetici\b/i.test(location.search+'&'+location.hash.slice(1));if(ADMIN){$('#intro').remove();exp.stage='admin';lockTest(false);$('#free').disabled=false;document.title='Yönetici · Akustik Sınıf Laboratuvarı'}
 setScene('ders');setN(20);SURF.forEach(f=>skin(f.id));hi();renderExp();requestAnimationFrame(loop);
 </script></body></html>
